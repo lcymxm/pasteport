@@ -77,6 +77,7 @@ public final class Discovery {
             next++;
 
             long deadline = System.currentTimeMillis() + timeoutMs;
+            long firstFoundAt = 0;
             byte[] buf = new byte[1024];
             while (System.currentTimeMillis() < deadline) {
                 try {
@@ -89,6 +90,7 @@ public final class Discovery {
                         if (!found.containsKey(key)) {
                             Log.i(TAG, "发现电脑 " + d.name + " @ " + key);
                             found.put(key, d);
+                            if (firstFoundAt == 0) firstFoundAt = System.currentTimeMillis();
                         }
                     }
                 } catch (SocketTimeoutException te) {
@@ -96,6 +98,9 @@ public final class Discovery {
                     sendTo(sock, request, targets.get(next % targets.size()));
                     next++;
                 }
+                // 已经听到一台了，再留 350ms 收一下同网段其他电脑就收工 ——
+                // 不让用户为了一台电脑干等满整个超时窗口。
+                if (firstFoundAt > 0 && System.currentTimeMillis() - firstFoundAt > 350) break;
             }
         } catch (Exception e) {
             Log.w(TAG, "广播发现失败: " + e);

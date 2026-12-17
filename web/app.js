@@ -453,6 +453,22 @@
   /* ---------------- 启动 ---------------- */
 
   (async function boot() {
+    // APK 上次配对成功后把令牌带在 URL 上：电脑换了 IP 也能直接接上，不用重新扫/输码。
+    // 令牌读出来就从地址栏摘掉，避免留在历史记录里。
+    try {
+      var qs = new URLSearchParams(location.search);
+      var saved = qs.get('t');
+      if (saved && /^[0-9a-f]{32}$/i.test(saved)) {
+        S.token = saved;
+        localStorage.setItem('pp.token', saved);
+      }
+      if (qs.has('t')) {
+        qs.delete('t');
+        var left = qs.toString();
+        history.replaceState(null, '', location.pathname + (left ? '?' + left : '') + location.hash);
+      }
+    } catch (e) { /* 忽略 */ }
+
     // ?c= 是标准查询串，所有扫码器都会保留；#c= 兼容老版本打印出来的码
     var m = /[#?&]c=(\d{6})/.exec(location.search + location.hash);
     if (m) { await doPair(m[1]); return; }

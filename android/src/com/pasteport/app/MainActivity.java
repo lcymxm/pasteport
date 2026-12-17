@@ -10,6 +10,7 @@ import android.net.ConnectivityManager;
 import android.net.NetworkInfo;
 import android.net.Uri;
 import android.net.wifi.WifiManager;
+import android.os.Build;
 import android.os.Bundle;
 import android.os.Handler;
 import android.os.Looper;
@@ -57,8 +58,9 @@ public class MainActivity extends Activity {
     private ProgressBar spinner;
     private TextView hint;
     private boolean scanning;
+    private boolean onConnecting;
 
-    private static final String VERSION = "0.3.5";
+    private static final String VERSION = "0.3.6";
 
     @Override
     protected void onCreate(Bundle savedInstanceState) {
@@ -72,7 +74,7 @@ public class MainActivity extends Activity {
 
             String url = Prefs.url(this);
             if (url != null) {
-                openWeb(url);
+                showConnecting(url);
             } else {
                 showDiscover();
             }
@@ -120,9 +122,85 @@ public class MainActivity extends Activity {
         return true;
     }
 
+    /* ---------------- 快速启动 ---------------- */
+
+    /**
+     * 启动先用最多 0.9 秒 ping 上次的电脑：
+     * 通了就直接进控制台；不通马上进发现页开始搜，不让用户对着白屏干等。
+     */
+    private void showConnecting(final String savedUrl) {
+        onConnecting = true;
+
+        LinearLayout root = new LinearLayout(this);
+        root.setOrientation(LinearLayout.VERTICAL);
+        root.setBackgroundColor(C_BG);
+        root.setPadding(dp(22), dp(36), dp(22), dp(28));
+
+        TextView title = new TextView(this);
+        title.setText("PastePort");
+        title.setTextColor(C_FG);
+        title.setTextSize(TypedValue.COMPLEX_UNIT_SP, 27);
+        title.setTypeface(Typeface.create("sans-serif", Typeface.BOLD));
+        root.addView(title);
+
+        TextView sub = new TextView(this);
+        sub.setText("正在连接上次的电脑…\n" + shortUrl(savedUrl));
+        sub.setTextColor(C_DIM);
+        sub.setTextSize(TypedValue.COMPLEX_UNIT_SP, 13);
+        sub.setPadding(0, dp(10), 0, dp(18));
+        root.addView(sub);
+
+        ProgressBar bar = new ProgressBar(this);
+        LinearLayout.LayoutParams blp = new LinearLayout.LayoutParams(dp(26), dp(26));
+        blp.bottomMargin = dp(12);
+        root.addView(bar, blp);
+
+        Button skip = makeButton("没连上？重新搜索电脑", false);
+        skip.setOnClickListener(new View.OnClickListener() {
+            @Override
+            public void onClick(View v) {
+                onConnecting = false;
+                showDiscover();
+            }
+        });
+        root.addView(skip, new LinearLayout.LayoutParams(
+                ViewGroup.LayoutParams.MATCH_PARENT, dp(46)));
+
+        ScrollView scroll = new ScrollView(this);
+        scroll.setBackgroundColor(C_BG);
+        scroll.addView(root);
+        setContentView(scroll);
+
+        new Thread(new Runnable() {
+            @Override
+            public void run() {
+                final boolean ok = Net.ping(savedUrl);
+                ui.post(new Runnable() {
+                    @Override
+                    public void run() {
+                        if (!onConnecting || isFinishing()) return;
+                        onConnecting = false;
+                        if (ok) {
+                            openWeb(savedUrl);
+                        } else {
+                            showDiscover();
+                        }
+                    }
+                });
+            }
+        }).start();
+    }
+
+    private static String shortUrl(String u) {
+        String s = u == null ? "" : u.replace("http://", "").replace("https://", "");
+        while (s.endsWith("/")) s = s.substring(0, s.length() - 1);
+        return s;
+    }
+
     /* ---------------- 发现页 ---------------- */
 
     private void showDiscover() {
+        onConnecting = false;
         ScrollView scroll = new ScrollView(this);
         scroll.setFillViewport(true);
         scroll.setBackgroundColor(C_BG);
@@ -164,11 +242,27 @@ public class MainActivity extends Activity {
         deviceList.setOrientation(LinearLayout.VERTICAL);
         root.addView(deviceList);
 
+        // 上次连过的电脑留一个快捷按钮：连不上时可以手动再试，不用重新输地址
+        final String last = Prefs.url(this);
+        if (last != null) {
+            Button recent = makeButton("最近连接：" + shortUrl(last), true);
+            recent.setOnClickListener(new View.OnClickListener() {
+                @Override
+                public void onClick(View v) {
+                    openWeb(last);
+                }
+            });
+            LinearLayout.LayoutParams rlp = new LinearLayout.LayoutParams(
+                    ViewGroup.LayoutParams.MATCH_PARENT, dp(46));
+            rlp.topMargin = dp(4);
+            root.addView(recent, rlp);
+        }
+
         Button rescan = makeButton("重新搜索", false);
         rescan.setOnClickListener(new View.OnClickListener() {
             @Override
             public void onClick(View v) {
-                scan(true);
+                scan(true, false);
             }
         });
         LinearLayout.LayoutParams rp = new LinearLayout.LayoutParams(
@@ -224,10 +318,10 @@ public class MainActivity extends Activity {
         root.addView(foot);
 
         setContentView(scroll);
-        scan(false);
+        scan(false, true);
     }
 
-    private void scan(final boolean allowSweep) {
+    private void scan(final boolean allowSweep, final boolean autoConnect) {
         if (scanning || deviceList == null) return;
         scanning = true;
         deviceList.removeAllViews();
@@ -252,7 +346,7 @@ public class MainActivity extends Activity {
                         // 拿不到锁也继续，广播多半还是能收到的
                     }
 
-                    List<Discovery.Device> found = Discovery.scan(4000);
+                    List<Discovery.Device> found = Discovery.scan(2500);
                     // 广播被路由器挡住时，只有用户点了「重新搜索」才退到网段扫描；
                     // 首次自动搜索不扫，免得一打开 App 就卡十几秒。
                     if (found.isEmpty() && allowSweep) {
@@ -281,7 +375,13 @@ public class MainActivity extends Activity {
                             if (isFinishing()) return;
                             scanning = false;
                             spinner.setVisibility(View.GONE);
-                            renderDevices(result);
+                            // 网段里只有一台电脑就直接进，省掉一次点击
+                            if (autoConnect && result.size() == 1) {
+                                Discovery.Device d = result.get(0);
+                                openWeb("http://" + d.host + ":" + d.port + "/");
+                            } else {
+                                renderDevices(result);
+                            }
                         }
                     });
                 } catch (Throwable t) {
@@ -365,6 +465,7 @@ public class MainActivity extends Activity {
     }
 
     private void openWeb(String url) {
+        onConnecting = false;
         try {
             if (web == null) {
                 web = new WebView(this);
@@ -379,22 +480,49 @@ public class MainActivity extends Activity {
                 s.setUserAgentString(s.getUserAgentString() + " PastePort/" + VERSION);
 
                 web.addJavascriptInterface(new Bridge(this), "PastePort");
-                web.setWebViewClient(new WebViewClient() {
-                    @Override
-                    public void onReceivedError(WebView view, int errorCode,
-                                                String description, String failingUrl) {
-                        showWebError(description, failingUrl);
-                    }
-                });
+                web.setWebViewClient(Build.VERSION.SDK_INT >= 26
+                        ? new WebClient26() : new WebClientBase());
                 web.setOverScrollMode(View.OVER_SCROLL_NEVER);
             }
             setContentView(web);
             String target = url.endsWith("/") ? url : url + "/";
-            if (!target.equals(web.getUrl())) {
-                web.loadUrl(target);
+            // 把上次配对拿到的令牌带上：电脑 IP 变了也能直接接上，不用重新扫码/输码
+            String token = Prefs.token(this);
+            if (token != null && token.length() > 0) {
+                target = target + (target.contains("?") ? "&" : "?") + "t=" + Uri.encode(token);
             }
+            web.loadUrl(target);
         } catch (Throwable t) {
             showFatal(t);
+        }
+    }
+
+    private class WebClientBase extends WebViewClient {
+        @Override
+        public void onReceivedError(WebView view, int errorCode, String description, String failingUrl) {
+            showWebError(description, failingUrl);
+        }
+    }
+
+    /**
+     * Android 8.0+：WebView 渲染进程可能因内存不足或驱动问题被杀。
+     * 不处理的话整个 App 会跟着闪退；这里销毁旧 WebView 并重建，连接记录还在。
+     */
+    private class WebClient26 extends WebClientBase {
+        @Override
+        public boolean onRenderProcessGone(WebView view, android.webkit.RenderProcessGoneDetail detail) {
+            try {
+                if (view == web) {
+                    web = null;
+                    view.destroy();
+                    String url = Prefs.url(MainActivity.this);
+                    if (url != null) openWeb(url);
+                    else showDiscover();
+                }
+            } catch (Throwable ignored) {
+                // 兜底页都画不出来的极端情况
+            }
+            return true;
         }
     }
 
