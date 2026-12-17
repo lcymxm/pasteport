@@ -104,7 +104,7 @@ def build_social(icon):
     d.text((100, 410), "电脑复制，手机粘贴 · 局域网直连", font=sub, fill=(150, 168, 180))
 
     x = 100
-    for text in ["免安装", "无账号", "不过云", "exe 7 MB", "apk 53 KB"]:
+    for text in ["免安装", "无账号", "不过云", "exe 7 MB", "apk 57 KB"]:
         tw = d.textlength(text, font=chip_font)
         d.rounded_rectangle([x, 480, x + tw + 34, 532], radius=26,
                             fill=(18, 30, 36), outline=(35, 60, 62))

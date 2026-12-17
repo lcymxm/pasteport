@@ -13,7 +13,7 @@ param(
     [string]$OutName = "PastePort.apk",
     [string]$VersionName = "",
     [int]$VersionCode = 0,
-    [int]$MinSdk = 24,
+    [int]$MinSdk = 21,
     [int]$TargetSdk = 34,
     [string]$BuildTools = "36.0.0",
     [string]$KeystorePath = ""
@@ -171,8 +171,11 @@ if (-not (Test-Path $ks)) {
 Step "apksigner (签名)"
 $final = Join-Path $OutDir $OutName
 $final = [System.IO.Path]::GetFullPath($final)
+# 三种签名都写进包里：Android 5/6 只认 v1（JAR），7+ 用 v2，9+ 用 v3。
+# 不要省 v1 —— 少了它，旧机型上的安装器会直接报「解析包时出现问题」。
 & $apksigner sign --ks $ks --ks-key-alias pasteport `
     --ks-pass pass:android --key-pass pass:android `
+    --v1-signing-enabled true --v2-signing-enabled true --v3-signing-enabled true `
     --out $final $aligned
 if ($LASTEXITCODE -ne 0) { Fail "apksigner 签名失败" }
 

@@ -15,7 +15,7 @@
 
 <p>
   <img src="https://img.shields.io/badge/Windows-10%20%7C%2011-0078D4?logo=windows&logoColor=white" alt="Windows">
-  <img src="https://img.shields.io/badge/Android-7.0%2B-3DDC84?logo=android&logoColor=white" alt="Android">
+  <img src="https://img.shields.io/badge/Android-5.0%2B-3DDC84?logo=android&logoColor=white" alt="Android">
   <img src="https://img.shields.io/badge/依赖-0-2dd4bf" alt="零依赖">
   <img src="https://img.shields.io/badge/license-MIT-2dd4bf" alt="MIT">
 </p>
@@ -107,7 +107,7 @@ PastePort 把这件事变成：**电脑上复制，手机上直接粘贴。** �
 | 🎛 **托盘常驻** | 关掉黑窗口也不影响使用；右键菜单能打开控制台、复制配对码、开关开机自启、退出 |
 | 🚀 **开机自启** | 登录 Windows 自动在托盘里启动，只写 `HKCU`，不需要管理员权限 |
 | 1️⃣ **单实例** | 重复双击只会把已经开着的控制台叫出来，不会多占一个端口 |
-| 🪶 **单文件** | Windows 端就是一个 **7 MB** 的 exe，Android 端就是一个 **53 KB** 的 apk —— 没有安装器、没有运行库、没有 node_modules |
+| 🪶 **单文件** | Windows 端就是一个 **7 MB** 的 exe，Android 端就是一个 **57 KB** 的 apk —— 没有安装器、没有运行库、没有 node_modules |
 
 ### APK 比网页多什么
 
@@ -225,11 +225,37 @@ v0.3.3 起，控制台会实时打印收到的发现请求：
 
 **6. 广播被路由器挡住也不要紧。**
 
-有些路由器不转发广播（尤其是开了 AP 隔离或"访客网络"）。v0.3.3 的 APK 在广播失败后会自动**扫描本网段**，用 `/api/info` 逐个确认是不是 PastePort —— 最多多花几秒，但能把它找出来。
+有些路由器不转发广播（尤其是开了 AP 隔离或"访客网络"）。v0.3.3 的 APK 支持**扫描本网段**，用 `/api/info` 逐个确认是不是 PastePort —— 点一下 APK 里的「重新搜索」就会触发，最多多花几秒。
 
 **7. 实在不行就手输配对码。**
 
 二维码只是个便利。手机浏览器打开地址后，输入控制台上那 6 位配对码，效果完全一样。
+
+## APK 装不上 / 打开就退出？
+
+**1. 系统版本：需要 Android 5.0 及以上。**
+
+v0.3.5 起最低支持降到 **Android 5.0（API 21）**。之前的版本要求 Android 7.0 —— minSdk 是 24，旧手机的安装器会直接报「解析软件包时出现问题」或「应用未安装」，这就是“打不开 APK”最常见的原因。
+
+**2. 允许安装未知来源应用。**
+
+在「设置 → 应用 → 特殊权限 → 安装未知应用」里，把你用来打开 APK 的浏览器 / 文件管理器放行一次即可。
+
+**3. 系统安全拦截。**
+
+部分国产 ROM 的「纯净模式」「安全守护」会拦掉没有应用商店来源的 APK。临时关闭，或把 PastePort 加入白名单再安装。
+
+**4. 签名不一致时要先卸载旧版。**
+
+v0.3.2 起所有正式包都用同一把签名，正常可以直接覆盖升级；如果之前装过自己本地打的包（debug 签名），会提示「应用未安装」—— 先卸载旧版再装。
+
+**5. 打开就退出 / 白屏？**
+
+v0.3.5 起如果 WebView 不可用，会直接显示错误原因，并提供「用系统浏览器打开」的退路；如果是电脑换了地址导致页面打不开，页面也会给「重试 / 重新搜索 / 用浏览器打开」三个按钮。
+
+**6. 实在装不上就别装了。**
+
+手机浏览器扫码即可使用，不装 App 也能收发文字、文件和截图。
 
 ## 安全与隐私
 
@@ -244,7 +270,7 @@ v0.3.3 起，控制台会实时打印收到的发现请求：
 
 ## 从源码构建
 
-需要 Go 1.21+；构建 APK 另外需要 JDK 17+ 和 Android SDK 的 `platform-34` + `build-tools;34.0.0`。
+需要 Go 1.21+；构建 APK 另外需要 JDK 17+ 和 Android SDK 的 `platform-34` + `build-tools;36.0.0`（`scripts/setup-android-sdk.ps1` 会自动下载）。APK 最低支持 Android 5.0。
 
 ```powershell
 # Windows exe（约 10 秒）
@@ -299,7 +325,7 @@ Issue 和 PR 都欢迎。改前端只需要重新 `go build`，前端是 `embed`
 **PastePort** is a tiny cross-device clipboard and file bridge for Windows and Android. Copy on your PC, paste on your phone — over your local network, with no cloud, no account, and no telemetry.
 
 - **Windows**: a single ~7 MB `.exe`, no installer, no runtime, no dependencies.
-- **Android**: works instantly in the mobile browser by scanning a QR code — no app required. The optional 53 KB APK adds native clipboard access, LAN auto-discovery, and a share-menu target.
+- **Android**: works instantly in the mobile browser by scanning a QR code — no app required. The optional 57 KB APK adds native clipboard access, LAN auto-discovery, and a share-menu target.
 - **How**: a Go HTTP server with SSE push, an embedded vanilla-JS UI, and a Win32 clipboard watcher.
 
 Download the [latest release](../../releases/latest) or [build from source](#从源码构建).

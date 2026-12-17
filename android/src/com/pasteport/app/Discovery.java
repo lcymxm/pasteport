@@ -213,8 +213,14 @@ public final class Discovery {
                     byte[] raw = ip.getAddress();
                     if (raw.length != 4 || !isPrivate(raw)) continue;
                     String p = (raw[0] & 0xFF) + "." + (raw[1] & 0xFF) + "." + (raw[2] & 0xFF);
+                    // 流量网卡和 VPN 也经常是 10.x.x.x，但扫它们既慢又没意义
+                    if (niName.contains("rmnet") || niName.contains("ccmni")
+                            || niName.startsWith("tun") || niName.startsWith("ppp")
+                            || niName.startsWith("pdp")) {
+                        continue;
+                    }
                     boolean looksWifi = niName.startsWith("wlan") || niName.contains("wifi")
-                            || niName.startsWith("ap") || niName.contains("rmnet");
+                            || niName.startsWith("ap");
                     if (looksWifi) {
                         wifi = p;
                     } else if (fallback == null) {
